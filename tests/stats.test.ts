@@ -11,18 +11,48 @@ beforeEach(() => db.reset());
 
 async function add(
   at: string,
-  o: { intensity?: number; odor?: string; review?: boolean; merged?: number; demo?: boolean } = {},
+  o: { intensity?: number; odor?: string; review?: boolean; merged?: number; demo?: boolean; lat?: number; lng?: number } = {},
 ) {
   await db.query(
     `INSERT INTO reports (user_hash, intensity, intensity_src, odor_type, grid_lat, grid_lng, needs_review, merged_count, is_demo, reported_at)
-     VALUES ('h', $1, 'button', $2, 33.46, 126.33, $3, $4, $5, $6)`,
-    [o.intensity ?? 3, o.odor ?? "양돈", o.review ?? false, o.merged ?? 1, o.demo ?? false, at],
+     VALUES ('h', $1, 'button', $2, $7, $8, $3, $4, $5, $6)`,
+    [o.intensity ?? 3, o.odor ?? "양돈", o.review ?? false, o.merged ?? 1, o.demo ?? false, at, o.lat ?? 33.46, o.lng ?? 126.33],
   );
 }
 
 const TODAY = "2026-11-03";
 
 describe("getStats", () => {
+  it("지도는 서울 시간·격자별 건수와 최고 강도만 공개하고 날짜가 달라도 같은 시간대로 모은다", async () => {
+    await add("2026-11-01T15:30:00Z", { intensity: 2, merged: 5 }); // 서울 11/2 00시
+    await add("2026-11-02T15:59:59Z", { intensity: 4 }); // 서울 11/3 00시
+    await add("2026-11-03T00:05:00+09:00", { intensity: 1, lat: 33.48 });
+    await add("2026-11-03T00:10:00+09:00", { intensity: 5, lng: 126.35 });
+    await add("2026-11-03T00:30:00+09:00", { intensity: 5, review: true });
+    await add("2026-11-03T23:59:59+09:00", { intensity: 3 });
+    await add("2026-11-04T00:00:00+09:00", { intensity: 5 }); // 7일 기간 밖
+    await add("2026-10-28T00:00:00+09:00", { intensity: 1 }); // 7일 시작 경계
+    await add("2026-10-27T23:59:59+09:00", { intensity: 5 }); // 시작 직전
+    const s = await getStats(db, { days: 7, today: TODAY });
+    expect(s.map_by_hour.map((h) => h.hour)).toEqual(Array.from({ length: 24 }, (_, h) => h));
+    expect(s.map_by_hour[0].cells).toEqual([
+      { grid_lat: 33.46, grid_lng: 126.33, count: 3, max_intensity: 4 },
+      { grid_lat: 33.46, grid_lng: 126.35, count: 1, max_intensity: 5 },
+      { grid_lat: 33.48, grid_lng: 126.33, count: 1, max_intensity: 1 },
+    ]);
+    expect(s.map_by_hour[1].cells).toEqual([]);
+    expect(s.map_by_hour[23].cells).toEqual([{ grid_lat: 33.46, grid_lng: 126.33, count: 1, max_intensity: 3 }]);
+    expect(s.map_by_hour.flatMap((h) => h.cells).reduce((sum, c) => sum + c.count, 0)).toBe(s.totals.reports);
+    for (const h of s.map_by_hour) expect(h.cells.reduce((sum, c) => sum + c.count, 0)).toBe(s.by_hour[h.hour].count);
+    const today = await getStats(db, { days: 1, today: TODAY });
+    expect(today.map_by_hour[0].cells[0]).toEqual({ grid_lat: 33.46, grid_lng: 126.33, count: 1, max_intensity: 4 });
+  });
+
+  it("지도에 제보가 없으면 24개 시간대를 빈 격자로 채운다", async () => {
+    const s = await getStats(db, { days: 30, today: TODAY });
+    expect(s.map_by_hour).toEqual(Array.from({ length: 24 }, (_, hour) => ({ hour, cells: [] })));
+  });
+
   it("기간은 오늘 포함 days일이고 서울 자정이 경계다", async () => {
     await add("2026-11-02T23:59:59+09:00"); // 1일 기간 밖
     await add("2026-11-03T00:00:00+09:00"); // 안

@@ -10,6 +10,13 @@ export function parseStatsDays(v: string | null): StatsDays | null {
   return v === "1" ? 1 : v === "7" ? 7 : v === "30" ? 30 : null;
 }
 
+export interface StatsMapCell {
+  grid_lat: number;
+  grid_lng: number;
+  count: number;
+  max_intensity: number;
+}
+
 export interface Stats {
   range: { from: string; to: string; days: number };
   totals: {
@@ -22,6 +29,7 @@ export interface Stats {
   };
   by_day: { date: string; counts: Record<number, number> }[];
   by_hour: { hour: number; count: number }[];
+  map_by_hour: { hour: number; cells: StatsMapCell[] }[];
   by_intensity: { intensity: number; count: number }[];
   by_odor: { odor_type: string; label: string; count: number }[];
   funnel: {
@@ -71,6 +79,14 @@ export async function getStats(db: Queryable, opts: { days: number; today: strin
      FROM reports WHERE reported_at >= $1 AND reported_at < $2`,
     [start, end],
   );
+  const { rows: mapRows } = await db.query<StatsMapCell & { hour: number }>(
+    `SELECT EXTRACT(HOUR FROM reported_at AT TIME ZONE 'Asia/Seoul')::int AS hour,
+            grid_lat, grid_lng, COUNT(*)::int AS count, MAX(intensity)::int AS max_intensity
+     FROM reports
+     WHERE reported_at >= $1 AND reported_at < $2 AND NOT needs_review
+     GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
+    [start, end],
+  );
   const { rows: fail } = await db.query<{ n: number }>(
     `SELECT COALESCE(SUM(count), 0)::int AS n FROM location_failures WHERE day >= $1 AND day <= $2`,
     [from, today],
@@ -84,6 +100,8 @@ export async function getStats(db: Queryable, opts: { days: number; today: strin
   const byDay = new Map<string, Record<number, number>>();
   for (let i = 0; i < days; i++) byDay.set(addDays(from, i), { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
   const byHour = Array.from({ length: 24 }, (_, hour) => ({ hour, count: 0 }));
+  const mapByHour = Array.from({ length: 24 }, (_, hour) => ({ hour, cells: [] as StatsMapCell[] }));
+  for (const { hour, ...cell } of mapRows) mapByHour[hour].cells.push(cell);
   const byIntensity = [1, 2, 3, 4, 5].map((intensity) => ({ intensity, count: 0 }));
   const odor = new Map<string, number>();
   let reports = 0;
@@ -119,6 +137,7 @@ export async function getStats(db: Queryable, opts: { days: number; today: strin
     },
     by_day: [...byDay].map(([date, c]) => ({ date, counts: c })),
     by_hour: byHour,
+    map_by_hour: mapByHour,
     by_intensity: byIntensity,
     by_odor: [...odor]
       .filter(([, count]) => count > 0)

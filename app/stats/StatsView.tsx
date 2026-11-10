@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { TopBar } from "../components/TopBar";
 import type { Stats } from "@/lib/stats";
 import { INTENSITY_COLORS, INTENSITY_LABELS } from "@/lib/types";
+import StatsTimeMap from "./StatsTimeMap";
 
 const PERIODS = [
   { days: 1, label: "오늘" },
@@ -79,6 +80,7 @@ export default function StatsView({ initial }: { initial: Stats }) {
       ) : null}
 
       <div className="stack" style={{ marginTop: 16, opacity: loading ? 0.6 : 1 }}>
+        <StatsTimeMap key={`${stats.range.from}:${stats.range.to}`} stats={stats} loading={loading} rangeText={rangeText} />
         {stats.range.days > 1 ? <DayChart stats={stats} empty={empty} /> : null}
         <HourChart stats={stats} empty={empty} />
         <IntensityChart stats={stats} empty={empty} />

@@ -1350,3 +1350,17 @@ button.step-dot::after {
 .bar-row .btn.bar-prev {
   flex: 0 0 30%;
 }
+
+/* 통계 시간대별 지도 */
+.stats-time-map { font-size: 18px; }
+.stats-time-map h2 { margin-bottom: 12px; }
+.stats-time-status { margin: 12px 0; font-variant-numeric: tabular-nums; }
+.stats-hour-slider { display: block; width: 100%; min-height: 56px; accent-color: var(--brand); cursor: pointer; }
+.stats-hour-slider:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.stats-time-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+.stats-time-controls .btn { padding: 12px 8px; }
+.map.stats-map { height: 380px; min-height: 340px; }
+.stats-map-marker { display: flex; align-items: center; justify-content: center; border: 3px solid white; border-radius: 50%; box-shadow: 0 2px 6px #0005; font-size: 18px; font-weight: 800; }
+.stats-selected { padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin-top: 12px; }
+.stats-time-map .chart-table { overflow-x: auto; }
+.stats-time-map .chart-table table { font-size: 18px; }
